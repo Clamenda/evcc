@@ -39,6 +39,11 @@ func (m *Monitor[T]) WithClock(clock clock.Clock) *Monitor[T] {
 	return m
 }
 
+// SkipFirstWait makes reads return ErrOutdated immediately until the first update.
+func (m *Monitor[T]) SkipFirstWait() {
+	m.waited.Store(true)
+}
+
 // Set updates the current value and timestamp
 func (m *Monitor[T]) Set(val T) {
 	m.SetFunc(func(_ T) T { return val })

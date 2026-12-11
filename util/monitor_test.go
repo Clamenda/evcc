@@ -85,6 +85,33 @@ func TestMonitorGetContext(t *testing.T) {
 	assert.Less(t, time.Since(start), time.Second, "context must cancel the first-read wait")
 }
 
+func TestMonitorSkipFirstWait(t *testing.T) {
+	clk := clock.NewMock()
+	m := NewMonitor[int](3 * time.Hour).WithClock(clk)
+	m.SkipFirstWait()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	_, err := m.GetContext(ctx)
+	assert.ErrorIs(t, err, api.ErrOutdated)
+
+	m.Set(0)
+	clk.Add(2 * time.Hour)
+	val, err := m.Get()
+	assert.NoError(t, err)
+	assert.Zero(t, val)
+
+	clk.Add(time.Hour + time.Second)
+	_, err = m.Get()
+	assert.ErrorIs(t, err, api.ErrOutdated)
+
+	m.Set(7)
+	val, err = m.Get()
+	assert.NoError(t, err)
+	assert.Equal(t, 7, val)
+}
+
 // afterNotifyClock wraps a mock clock and closes started once After is called,
 // so tests can advance the clock only after the first-wait timer is registered.
 type afterNotifyClock struct {
