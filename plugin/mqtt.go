@@ -17,6 +17,7 @@ type Mqtt struct {
 	client   *mqtt.Client
 	topic    string
 	retained bool
+	noWait   bool
 	payload  string
 	timeout  time.Duration
 	pipeline *pipeline.Pipeline
@@ -32,6 +33,7 @@ func NewMqttPluginFromConfig(ctx context.Context, other map[string]any) (Plugin,
 		mqtt.Config       `mapstructure:",squash"`
 		Topic, Payload    string // Payload only applies to setters
 		Retained          bool
+		NoWait            bool
 		Scale             float64
 		Timeout           time.Duration
 		pipeline.Settings `mapstructure:",squash"`
@@ -51,6 +53,7 @@ func NewMqttPluginFromConfig(ctx context.Context, other map[string]any) (Plugin,
 	}
 
 	m := NewMqtt(log, client, cc.Topic, cc.Timeout).WithContext(ctx).WithScale(cc.Scale).WithPayload(cc.Payload)
+	m.noWait = cc.NoWait
 	if cc.Retained {
 		m = m.WithRetained()
 	}
@@ -116,11 +119,14 @@ func (m *Mqtt) newReceiver() (*msgHandler, error) {
 		pipeline: m.pipeline,
 		val:      util.NewMonitor[string](m.timeout),
 	}
+	if m.noWait {
+		h.val.SkipFirstWait()
+	}
 
 	err := m.client.Listen(m.topic, h.receive)
 
 	// without timeout, wait briefly for a retained message- it arrives right after suback
-	if err == nil && m.timeout == 0 {
+	if err == nil && m.timeout == 0 && !m.noWait {
 		select {
 		case <-h.val.Done():
 		case <-m.ctx.Done():
