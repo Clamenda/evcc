@@ -1212,6 +1212,30 @@ func TestBatterySupport(t *testing.T) {
 	assert.False(t, lp.batterySupported(2*minPower, minPower, true, false), "import remains after scale down")
 }
 
+func TestContinuousDeviceBatterySupport(t *testing.T) {
+	minPower := grid.CurrentToPower(minA, 3)
+	batteryPower := minPower + 500
+	lp := &Loadpoint{
+		log:            util.NewLogger("foo"),
+		clock:          clock.NewMock(),
+		charger:        &featureCharger{features: []api.Feature{api.Continuous, api.IntegratedDevice}},
+		site:           &mockSite{},
+		minCurrent:     minA,
+		maxCurrent:     maxA,
+		phases:         3,
+		measuredPhases: 3,
+		solarShare:     1,
+		status:         api.StatusC,
+		chargePower:    minPower,
+	}
+
+	assert.Zero(t, lp.pvMaxCurrent(batteryPower, batteryPower, true, false), "buffer must not start boost during normal operation")
+	assert.Equal(t, minA, lp.pvMaxCurrent(batteryPower, batteryPower, true, true), "battery start can enable boost")
+
+	lp.enabled = true
+	assert.Equal(t, minA, lp.pvMaxCurrent(batteryPower, batteryPower, true, false), "buffer can sustain boost")
+}
+
 func TestBatteryStartEnableDelay(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	clck := clock.NewMock()
